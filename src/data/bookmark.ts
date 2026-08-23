@@ -132,6 +132,12 @@ export const bookmarks: Bookmark[] = [
         url: "https://www.facebook.com/marketplace/",
         keywords: ["market", "marketplace", "mp"],
     },
+    {
+        id: "radiance",
+        title: "Radiance",
+        url: "https://app.radiancewallpapers.com/library",
+        keywords: ["radiance", "wallpaper", "radi"],
+    }
 ];
 
 export function findBookmark(query: string): Bookmark | undefined {
