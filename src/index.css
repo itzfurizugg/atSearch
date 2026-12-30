@@ -7,7 +7,7 @@
   --text-14xl: 10rem;
   --text-14xl--line-height: 1;
   --animate-blink: blink 1s step-end infinite;
-  --animate-bg-fade: bg-fade 600ms ease forwards;
+  --animate-bg-slide: bg-slide 700ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
   --animate-fade-in: fade-in 300ms ease-out forwards;
   --animate-fade-out: fade-out 300ms ease-out forwards;
   --animate-rise: rise 450ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
@@ -20,12 +20,12 @@
     }
   }
 
-  @keyframes bg-fade {
+  @keyframes bg-slide {
     from {
-      opacity: 0;
+      transform: translate3d(var(--slide-x, 106%), var(--slide-y, 0), 0);
     }
     to {
-      opacity: 1;
+      transform: translate3d(0, 0, 0);
     }
   }
 

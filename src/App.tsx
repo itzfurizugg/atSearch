@@ -90,6 +90,13 @@ function resizeToDataUrl(file: File, maxDim = 1920, quality = 0.8): Promise<stri
   });
 }
 
+const SLIDE_DIRS: Array<[string, string]> = [
+  ["106%", "0"],
+  ["-106%", "0"],
+  ["0", "106%"],
+  ["0", "-106%"],
+];
+
 function BackgroundLayer({
   bg,
   blur,
@@ -101,6 +108,10 @@ function BackgroundLayer({
   animate?: boolean;
   onAnimationEnd?: () => void;
 }) {
+  const [[slideX, slideY]] = useState<[string, string]>(
+    () => SLIDE_DIRS[Math.floor(Math.random() * SLIDE_DIRS.length)],
+  );
+
   const style: CSSProps =
     bg.type === "image"
       ? {
@@ -112,17 +123,17 @@ function BackgroundLayer({
 
   return (
     <div
-      className={`fixed inset-0 scale-110 transition-all duration-500 ${animate ? "animate-bg-fade" : ""}`}
-      style={{ ...style, filter: `blur(${blur}px)` }}
+      className={`fixed inset-0 scale-110 transition-[filter] duration-500 ${animate ? "animate-bg-slide" : ""}`}
+      style={{
+        ...style,
+        filter: `blur(${blur}px)`,
+        "--slide-x": slideX,
+        "--slide-y": slideY,
+      } as CSSProps}
       onAnimationEnd={onAnimationEnd}
       aria-hidden
     />
   );
-}
-
-function pickRandomBg(pool: Background[], excludeId?: string): Background {
-  const choices = pool.length > 1 && excludeId ? pool.filter((b) => b.id !== excludeId) : pool;
-  return choices[Math.floor(Math.random() * choices.length)] ?? pool[0];
 }
 
 function App() {
@@ -134,39 +145,15 @@ function App() {
     const saved = Number(localStorage.getItem("ac-blur"));
     return Number.isFinite(saved) ? Math.min(Math.max(saved, 0), 60) : 30;
   });
-  const [randomOnOpen, setRandomOnOpen] = useState<boolean>(() => {
-    const saved = localStorage.getItem("ac-bg-random");
-    return saved === null ? true : saved === "true";
-  });
-  const [bgId, setBgId] = useState<string>(() => {
-    const savedId = localStorage.getItem("ac-bg") ?? "abyss";
-    const savedRandom = localStorage.getItem("ac-bg-random");
-    const isRandom = savedRandom === null ? true : savedRandom === "true";
-    if (!isRandom) return savedId;
-    return pickRandomBg(BACKGROUNDS, savedId).id;
-  });
+  const [bgId, setBgId] = useState<string>(() => localStorage.getItem("ac-bg") ?? "abyss");
   const [committedId, setCommittedId] = useState<string>(bgId);
   const [customBgs, setCustomBgs] = useState<Background[]>([]);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    const isRandom = (localStorage.getItem("ac-bg-random") ?? "true") === "true";
-    const prevId = localStorage.getItem("ac-bg") ?? undefined;
-    loadCustoms().then((customs) => {
-      setCustomBgs(customs);
-      if (isRandom && customs.length > 0) {
-        const pool = customs.length > 1 ? customs : [...customs, ...BACKGROUNDS];
-        const next = pickRandomBg(pool, prevId);
-        setBgId(next.id);
-        localStorage.setItem("ac-bg", next.id);
-      }
-    });
+    loadCustoms().then(setCustomBgs);
   }, []);
-
-  useEffect(() => {
-    localStorage.setItem("ac-bg-random", String(randomOnOpen));
-  }, [randomOnOpen]);
 
   useEffect(() => {
     localStorage.setItem("ac-bg", bgId);
@@ -264,7 +251,7 @@ function App() {
   return (
     <div className="relative min-h-screen overflow-hidden">
       {/* background blurred */}
-      <BackgroundLayer bg={committed} blur={blur} />
+      <BackgroundLayer bg={committed} blur={blur} animate />
       {transitioning && (
         <BackgroundLayer
           key={bg.id}
@@ -350,15 +337,6 @@ function App() {
                 value={blur}
                 onChange={(e) => setBlur(Number(e.target.value))}
                 className="range range-xs"
-              />
-            </label>
-            <label className="flex cursor-pointer items-center justify-between gap-2 text-[11px] uppercase tracking-widest text-[#888]">
-              <span>Random saat dibuka</span>
-              <input
-                type="checkbox"
-                checked={randomOnOpen}
-                onChange={(e) => setRandomOnOpen(e.target.checked)}
-                className="toggle toggle-xs"
               />
             </label>
           </div>
