@@ -300,17 +300,38 @@ function App() {
         </button>
         {paletteOpen && (
           <div className="flex flex-col gap-3 rounded-2xl border border-[#333] bg-[#141414]/80 p-4 backdrop-blur animate-pop origin-bottom-right">
-            <div className="flex flex-wrap gap-2">
-              {allBgs.map((b) => (
+            <div className="grid grid-cols-3 gap-2">
+              {BACKGROUNDS.map((b) => (
                 <button
                   key={b.id}
-                  className={`h-9 w-9 rounded-full border-2 bg-cover bg-center transition-transform hover:scale-110 ${b.id === bg.id ? "border-white" : "border-[#444]"}`}
+                  className={`group relative h-16 w-16 overflow-hidden rounded-xl border-2 bg-cover bg-center transition-transform hover:scale-105 ${b.id === bg.id ? "border-white" : "border-[#444]"}`}
                   style={swatchStyle(b)}
                   onClick={() => selectBg(b.id)}
                   title={b.name}
-                />
+                >
+                  <span className="absolute inset-x-0 bottom-0 bg-black/60 px-1 py-0.5 text-[9px] text-white opacity-0 transition-opacity group-hover:opacity-100">
+                    {b.name}
+                  </span>
+                </button>
               ))}
             </div>
+            {customBgs.length > 0 && (
+              <div className="grid grid-cols-3 gap-2 border-t border-[#333] pt-3">
+                {customBgs.map((b) => (
+                  <button
+                    key={b.id}
+                    className={`group relative h-16 w-16 overflow-hidden rounded-xl border-2 bg-cover bg-center transition-transform hover:scale-105 ${b.id === bg.id ? "border-white" : "border-[#444]"}`}
+                    style={swatchStyle(b)}
+                    onClick={() => selectBg(b.id)}
+                    title={b.name}
+                  >
+                    <span className="absolute inset-x-0 bottom-0 truncate bg-black/60 px-1 py-0.5 text-[9px] text-white opacity-0 transition-opacity group-hover:opacity-100">
+                      {b.name}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="flex items-center gap-2">
               <button
                 className="btn btn-xs btn-outline border-[#333] text-[#e0e0e0]"
