@@ -48,21 +48,31 @@ function loadPins(): PinnedSite[] {
   }
 }
 
-// ponytail: relies on Google s2 favicon service; swap to local cache/custom icon field if offline support needed
-function getFaviconUrl(url: string): string {
+// ponytail: relies on Google s2 favicon service + /favicon.ico fallback; swap to local cache if offline support needed
+function getFaviconCandidates(url: string): string[] {
   try {
-    const { hostname } = new URL(url);
-    return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(hostname)}&sz=64`;
+    const { hostname, origin } = new URL(url);
+    const list = [
+      `https://www.google.com/s2/favicons?domain=${encodeURIComponent(hostname)}&sz=64`,
+      `${origin}/favicon.ico`,
+    ];
+    const parts = hostname.split(".");
+    if (parts.length > 2) {
+      const root = parts.slice(-2).join(".");
+      list.push(`https://www.google.com/s2/favicons?domain=${encodeURIComponent(root)}&sz=64`);
+    }
+    return list;
   } catch {
-    return "";
+    return [];
   }
 }
 
 function Favicon({ title, url }: { title: string; url: string }) {
-  const [failed, setFailed] = useState(false);
-  const src = getFaviconUrl(url);
+  const candidates = getFaviconCandidates(url);
+  const [idx, setIdx] = useState(0);
+  const src = candidates[idx];
 
-  if (!failed && src) {
+  if (src) {
     return (
       <img
         src={src}
@@ -71,7 +81,7 @@ function Favicon({ title, url }: { title: string; url: string }) {
         height={24}
         loading="lazy"
         referrerPolicy="no-referrer"
-        onError={() => setFailed(true)}
+        onError={() => setIdx((i) => i + 1)}
         className="h-6 w-6 rounded-md object-contain"
       />
     );
@@ -94,6 +104,8 @@ function DockEditor({
   onClose: () => void;
 }) {
   const [draft, setDraft] = useState<PinnedSite[]>(() => pins.map((p) => ({ ...p })));
+  const [handleIdx, setHandleIdx] = useState<number | null>(null);
+  const [dragIdx, setDragIdx] = useState<number | null>(null);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -116,6 +128,17 @@ function DockEditor({
 
   const removeRow = (idx: number) => {
     setDraft((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const moveRow = (from: number, to: number) => {
+    if (from === to) return;
+    setDraft((prev) => {
+      const next = [...prev];
+      const [item] = next.splice(from, 1);
+      next.splice(to, 0, item);
+      return next;
+    });
+    setDragIdx(to);
   };
 
   const handleSave = (e: React.FormEvent) => {
@@ -181,9 +204,39 @@ function DockEditor({
             const previewUrl = normalizeUrl(row.url) ?? "";
             return (
               <div
-                key={`${row.id}-${i}`}
-                className="flex items-center gap-2 rounded-xl border border-[#2a2a2a] bg-[#1a1a1a]/80 p-2"
+                key={row.id}
+                draggable={handleIdx === i}
+                onDragStart={(e) => {
+                  setDragIdx(i);
+                  e.dataTransfer.effectAllowed = "move";
+                }}
+                onDragOver={(e) => e.preventDefault()}
+                onDragEnter={() => {
+                  if (dragIdx !== null && dragIdx !== i) moveRow(dragIdx, i);
+                }}
+                onDragEnd={() => {
+                  setDragIdx(null);
+                  setHandleIdx(null);
+                }}
+                className={`flex items-center gap-2 rounded-xl border bg-[#1a1a1a]/80 p-2 transition-colors ${
+                  dragIdx === i ? "border-white/40 opacity-60" : "border-[#2a2a2a]"
+                }`}
               >
+                <span
+                  onMouseDown={() => setHandleIdx(i)}
+                  onMouseUp={() => setHandleIdx(null)}
+                  title="Seret untuk urutkan"
+                  className="flex h-6 w-4 shrink-0 cursor-grab items-center justify-center text-[#555] hover:text-[#aaa] active:cursor-grabbing"
+                >
+                  <svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor">
+                    <circle cx="5" cy="3" r="1.2" />
+                    <circle cx="11" cy="3" r="1.2" />
+                    <circle cx="5" cy="8" r="1.2" />
+                    <circle cx="11" cy="8" r="1.2" />
+                    <circle cx="5" cy="13" r="1.2" />
+                    <circle cx="11" cy="13" r="1.2" />
+                  </svg>
+                </span>
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/5">
                   <Favicon key={previewUrl} title={row.title} url={previewUrl} />
                 </div>
