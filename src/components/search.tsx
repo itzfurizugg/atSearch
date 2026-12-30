@@ -84,7 +84,8 @@ function SearchModal({
   onQueryChange: (next: string) => void;
   onClose: () => void;
 }) {
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const innerRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const [googleResult, setGoogleResult] = useState<{ query: string; list: string[] }>({
     query: "",
@@ -93,6 +94,7 @@ function SearchModal({
   const [fxRates, setFxRates] = useState<Record<string, number> | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [activeIdx, setActiveIdx] = useState(0);
+  const [listHeight, setListHeight] = useState(0);
 
   useEffect(() => {
     const el = inputRef.current;
@@ -106,7 +108,24 @@ function SearchModal({
     });
   }, []);
 
+  useEffect(() => {
+    const el = innerRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => {
+      setListHeight(el.offsetHeight);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   const q = query.trim();
+
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [query]);
 
   useEffect(() => {
     if (!q || /^https?:\/\//i.test(q)) return;
@@ -116,7 +135,7 @@ function SearchModal({
       fetchGoogleSuggestions(q).then((list) => {
         if (!cancelled) setGoogleResult({ query: q, list });
       });
-    }, 140);
+    }, 200);
 
     return () => {
       cancelled = true;
@@ -250,8 +269,15 @@ function SearchModal({
     onClose();
   };
 
-  const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "ArrowDown" && items.length > 0) {
+  const handleInputKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      if (topItem) {
+        activateItem(topItem);
+      } else {
+        onClose();
+      }
+    } else if (e.key === "ArrowDown" && items.length > 0) {
       e.preventDefault();
       const next = (safeIdx + 1) % items.length;
       setActiveIdx(next);
@@ -268,7 +294,7 @@ function SearchModal({
     }
   };
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const value = e.target.value;
     if (value === "") {
       onClose();
@@ -280,7 +306,7 @@ function SearchModal({
 
   return (
     <div
-      className={`fixed inset-0 z-[100] flex items-start justify-center bg-black/70 pt-[18vh] ${
+      className={`fixed inset-0 z-[100] flex items-center justify-center bg-black/70 ${
         closing ? "animate-fade-out" : "animate-fade-in"
       }`}
       onClick={onClose}
@@ -290,9 +316,9 @@ function SearchModal({
         onSubmit={handleSubmit}
         className="w-[620px] max-w-[88vw] overflow-hidden rounded-2xl border border-[#333] bg-[#141414]/90 shadow-2xl backdrop-blur-xl animate-launchpad transition-colors duration-200 focus-within:border-[#555]"
       >
-        <div className="flex items-center gap-3 px-5 py-4">
+        <div className="flex items-start gap-3 px-5 py-4">
           <svg
-            className="shrink-0 text-[#888]"
+            className="mt-1.5 shrink-0 text-[#888]"
             viewBox="0 0 24 24"
             width="20"
             height="20"
@@ -303,10 +329,10 @@ function SearchModal({
             <circle cx="11" cy="11" r="8" />
             <line x1="21" y1="21" x2="16.65" y2="16.65" />
           </svg>
-          <input
+          <textarea
             ref={inputRef}
-            type="text"
-            className={`w-full flex-1 border-none bg-transparent text-2xl tracking-wide text-[#e0e0e0] outline-none placeholder:text-[#555] ${
+            rows={1}
+            className={`max-h-32 w-full flex-1 resize-none overflow-y-auto border-none bg-transparent text-2xl leading-snug tracking-wide text-[#e0e0e0] outline-none placeholder:text-[#555] no-scrollbar ${
               isUrlLike(q) ? "font-mono" : ""
             }`}
             value={query}
@@ -316,14 +342,19 @@ function SearchModal({
           />
         </div>
 
-        {items.length > 0 && (
-          <div
-            ref={listRef}
-            role="listbox"
-            aria-label="Search suggestions"
-            className="flex max-h-[46vh] flex-col gap-0.5 overflow-y-auto border-t border-[#262626] p-2 no-scrollbar"
-          >
-            {items.map((item, i) => {
+        <div
+          className="overflow-hidden transition-[height] delay-150 duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]"
+          style={{ height: items.length > 0 ? listHeight : 0 }}
+        >
+          <div ref={innerRef}>
+            {items.length > 0 && (
+              <div
+                ref={listRef}
+                role="listbox"
+                aria-label="Search suggestions"
+                className="flex max-h-[46vh] flex-col gap-0.5 overflow-y-auto border-t border-[#262626] p-2 no-scrollbar"
+              >
+                {items.map((item, i) => {
               const active = i === safeIdx;
               const isAnswer = item.kind === "math" || item.kind === "currency";
               const copied = copiedId === item.id;
@@ -361,7 +392,7 @@ function SearchModal({
                   </div>
                   <div className="min-w-0 flex-1">
                     <div
-                      className={`truncate ${item.kind === "url" ? "font-mono" : ""} ${
+                      className={`break-words ${item.kind === "url" ? "font-mono" : ""} ${
                         isAnswer ? "text-lg font-bold text-white" : "text-base text-[#e0e0e0]"
                       }`}
                     >
@@ -408,8 +439,10 @@ function SearchModal({
                 </a>
               );
             })}
+              </div>
+            )}
           </div>
-        )}
+        </div>
       </form>
     </div>
   );
