@@ -75,12 +75,18 @@ function Favicon({ title, url }: { title: string; url: string }) {
   if (src) {
     return (
       <img
+        key={src}
         src={src}
         alt={title}
         width={24}
         height={24}
         loading="lazy"
         referrerPolicy="no-referrer"
+        onLoad={(e) => {
+          if (src.includes("google.com/s2/favicons") && e.currentTarget.naturalWidth <= 16) {
+            setIdx((i) => i + 1);
+          }
+        }}
         onError={() => setIdx((i) => i + 1)}
         className="h-6 w-6 rounded-md object-contain"
       />
