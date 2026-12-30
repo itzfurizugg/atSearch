@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import Clock from "./components/clock";
-// import Dock from "./components/dock";
+import Dock from "./components/dock";
 import { findBookmark } from "./data/bookmark";
 
 type Background = {
@@ -169,6 +169,17 @@ function App() {
 
       if (searchOpen || closing) return;
 
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
       if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         setSearchOpen(true);
@@ -319,6 +330,9 @@ function App() {
           </form>
         )}
       </div>
+
+      {/* bookmark dock */}
+      <Dock />
 
       {/* background controller */}
       <div className="fixed bottom-4 right-4 z-[200] flex flex-col items-end gap-3">

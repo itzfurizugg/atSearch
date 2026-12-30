@@ -1,0 +1,326 @@
+import { useEffect, useState } from "react";
+
+type PinnedSite = {
+  id: string;
+  title: string;
+  url: string;
+};
+
+const STORAGE_KEY = "ac-dock-pins";
+
+const DEFAULT_PINS: PinnedSite[] = [
+  { id: "youtube", title: "YouTube", url: "https://www.youtube.com" },
+  { id: "github", title: "GitHub", url: "https://github.com" },
+  { id: "gmail", title: "Gmail", url: "https://mail.google.com" },
+  { id: "whatsapp", title: "WhatsApp", url: "https://web.whatsapp.com" },
+  { id: "chatgpt", title: "ChatGPT", url: "https://chatgpt.com" },
+];
+
+function normalizeUrl(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed || /^(javascript|data|vbscript):/i.test(trimmed)) return null;
+  const hasScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed);
+  const withProto = hasScheme ? trimmed : `https://${trimmed}`;
+  try {
+    const parsed = new URL(withProto);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    return parsed.href;
+  } catch {
+    return null;
+  }
+}
+
+function loadPins(): PinnedSite[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return DEFAULT_PINS;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return DEFAULT_PINS;
+    return parsed.filter(
+      (p): p is PinnedSite =>
+        p &&
+        typeof p.id === "string" &&
+        typeof p.title === "string" &&
+        typeof p.url === "string",
+    );
+  } catch {
+    return DEFAULT_PINS;
+  }
+}
+
+// ponytail: relies on Google s2 favicon service; swap to local cache/custom icon field if offline support needed
+function getFaviconUrl(url: string): string {
+  try {
+    const { hostname } = new URL(url);
+    return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(hostname)}&sz=64`;
+  } catch {
+    return "";
+  }
+}
+
+function Favicon({ title, url }: { title: string; url: string }) {
+  const [failed, setFailed] = useState(false);
+  const src = getFaviconUrl(url);
+
+  if (!failed && src) {
+    return (
+      <img
+        src={src}
+        alt={title}
+        width={24}
+        height={24}
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(true)}
+        className="h-6 w-6 rounded-md object-contain"
+      />
+    );
+  }
+
+  return (
+    <span className="font-mono text-sm font-bold text-[#e0e0e0] uppercase">
+      {(title || "?").charAt(0)}
+    </span>
+  );
+}
+
+function DockEditor({
+  pins,
+  onSave,
+  onClose,
+}: {
+  pins: PinnedSite[];
+  onSave: (next: PinnedSite[]) => void;
+  onClose: () => void;
+}) {
+  const [draft, setDraft] = useState<PinnedSite[]>(() => pins.map((p) => ({ ...p })));
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const updateRow = (idx: number, patch: Partial<PinnedSite>) => {
+    setDraft((prev) => prev.map((row, i) => (i === idx ? { ...row, ...patch } : row)));
+  };
+
+  const addRow = () => {
+    setDraft((prev) => [
+      ...prev,
+      { id: `pin-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, title: "", url: "" },
+    ]);
+  };
+
+  const removeRow = (idx: number) => {
+    setDraft((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned: PinnedSite[] = [];
+    for (const row of draft) {
+      const url = normalizeUrl(row.url);
+      if (!url) continue;
+      const title = row.title.trim() || new URL(url).hostname;
+      cleaned.push({ id: row.id, title, url });
+    }
+    onSave(cleaned);
+    onClose();
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-[250] flex items-center justify-center bg-black/70 p-4 animate-fade-in"
+      onClick={onClose}
+    >
+      <form
+        onClick={(e) => e.stopPropagation()}
+        onSubmit={handleSave}
+        className="flex max-h-[80vh] w-full max-w-lg flex-col gap-3 rounded-2xl border border-[#333] bg-[#141414]/95 p-4 text-left backdrop-blur animate-pop"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-mono text-sm font-bold uppercase tracking-widest text-[#e0e0e0]">
+            Pinned Websites
+          </h2>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={addRow}
+              className="btn btn-xs btn-outline border-[#333] text-[#e0e0e0]"
+            >
+              + Tambah
+            </button>
+            <button
+              type="button"
+              onClick={() => setDraft(DEFAULT_PINS.map((p) => ({ ...p })))}
+              className="btn btn-xs btn-ghost text-[#888]"
+            >
+              Reset
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Tutup"
+              className="btn btn-xs btn-ghost text-[#888]"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+
+        <div className="flex flex-1 flex-col gap-2 overflow-y-auto pr-1 no-scrollbar">
+          {draft.length === 0 && (
+            <p className="py-6 text-center font-mono text-xs text-[#666]">
+              Kosong. Klik + Tambah atau Reset.
+            </p>
+          )}
+          {draft.map((row, i) => {
+            const previewUrl = normalizeUrl(row.url) ?? "";
+            return (
+              <div
+                key={`${row.id}-${i}`}
+                className="flex items-center gap-2 rounded-xl border border-[#2a2a2a] bg-[#1a1a1a]/80 p-2"
+              >
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/5">
+                  <Favicon key={previewUrl} title={row.title} url={previewUrl} />
+                </div>
+                <input
+                  type="text"
+                  value={row.title}
+                  onChange={(e) => updateRow(i, { title: e.target.value })}
+                  placeholder="Nama"
+                  className="w-32 shrink-0 rounded-lg border border-[#2a2a2a] bg-[#111] px-2.5 py-1.5 font-mono text-xs text-[#e0e0e0] outline-none focus:border-[#555]"
+                />
+                <input
+                  type="text"
+                  value={row.url}
+                  onChange={(e) => updateRow(i, { url: e.target.value })}
+                  placeholder="https://..."
+                  className="min-w-0 flex-1 rounded-lg border border-[#2a2a2a] bg-[#111] px-2.5 py-1.5 font-mono text-xs text-[#e0e0e0] outline-none focus:border-[#555]"
+                />
+                <button
+                  type="button"
+                  onClick={() => removeRow(i)}
+                  title="Hapus"
+                  aria-label="Hapus website"
+                  className="btn btn-xs btn-ghost text-[#888] hover:text-red-400"
+                >
+                  ✕
+                </button>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="flex justify-end gap-2 pt-1">
+          <button
+            type="button"
+            onClick={onClose}
+            className="btn btn-sm btn-ghost text-[#888]"
+          >
+            Batal
+          </button>
+          <button
+            type="submit"
+            className="btn btn-sm border border-[#444] bg-white/10 text-[#e0e0e0] hover:bg-white/20"
+          >
+            Simpan
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function Dock() {
+  const [pins, setPins] = useState<PinnedSite[]>(loadPins);
+  const [editing, setEditing] = useState(false);
+  const [tip, setTip] = useState<{ label: string; x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(pins));
+    } catch {
+      // ignore
+    }
+  }, [pins]);
+
+  const showTip = (label: string, el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    setTip({ label, x: r.left + r.width / 2, y: r.top - 10 });
+  };
+
+  return (
+    <>
+      {tip && (
+        <div
+          role="tooltip"
+          style={{ left: tip.x, top: tip.y }}
+          className="pointer-events-none fixed z-[160] -translate-x-1/2 -translate-y-full rounded-lg border border-[#333] bg-[#141414]/90 px-2.5 py-1 font-mono text-xs whitespace-nowrap text-[#e0e0e0] backdrop-blur"
+        >
+          {tip.label}
+        </div>
+      )}
+      <nav
+        aria-label="Pinned websites dock"
+        onScroll={() => setTip(null)}
+        className="fixed bottom-4 left-1/2 z-[150] flex max-w-[calc(100vw-8rem)] -translate-x-1/2 items-center gap-1.5 overflow-x-auto rounded-2xl border border-[#333] bg-[#141414]/80 px-3 py-2 backdrop-blur no-scrollbar"
+      >
+        {pins.map((p, i) => (
+          <a
+            key={`${p.id}-${i}`}
+            href={p.url}
+            aria-label={p.title}
+            onMouseEnter={(e) => showTip(p.title, e.currentTarget)}
+            onMouseLeave={() => setTip(null)}
+            onFocus={(e) => showTip(p.title, e.currentTarget)}
+            onBlur={() => setTip(null)}
+            className="group flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-transparent bg-white/5 transition-all duration-200 hover:-translate-y-1 hover:scale-110 hover:border-[#444] hover:bg-white/10"
+          >
+            <Favicon key={p.url} title={p.title} url={p.url} />
+          </a>
+        ))}
+        {pins.length > 0 && <div className="mx-1 h-6 w-px shrink-0 bg-[#333]" aria-hidden />}
+        <button
+          type="button"
+          onClick={() => {
+            setTip(null);
+            setEditing(true);
+          }}
+          aria-label="Edit pinned websites"
+          onMouseEnter={(e) => showTip("Edit", e.currentTarget)}
+          onMouseLeave={() => setTip(null)}
+          onFocus={(e) => showTip("Edit", e.currentTarget)}
+          onBlur={() => setTip(null)}
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-transparent bg-white/5 text-[#888] transition-all duration-200 hover:-translate-y-1 hover:scale-110 hover:border-[#444] hover:bg-white/10 hover:text-[#e0e0e0]"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            width="16"
+            height="16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M12 20h9" />
+            <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+          </svg>
+        </button>
+      </nav>
+      {editing && (
+        <DockEditor
+          pins={pins}
+          onSave={setPins}
+          onClose={() => setEditing(false)}
+        />
+      )}
+    </>
+  );
+}
+
+export default Dock;
