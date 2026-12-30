@@ -22,7 +22,7 @@ function Clock() {
         ({ "--value": value, "--digits": 2 } as React.CSSProperties);
 
     return (
-        <div className="flex flex-col items-center">
+        <div className="flex flex-col items-center font-mono">
             <div className="text-2xl text-white">{date}</div>
             <div className="flex items-center gap-px">
 

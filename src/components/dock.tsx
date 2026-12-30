@@ -48,13 +48,16 @@ function loadPins(): PinnedSite[] {
   }
 }
 
-// ponytail: relies on Google s2 favicon service + /favicon.ico fallback; swap to local cache if offline support needed
+// ponytail: tries ${origin}/favicon.ico first (exact tab icon), falls back to Google s2 favicon service
 function getFaviconCandidates(url: string): string[] {
   try {
     const { hostname, origin } = new URL(url);
     const list = [
-      `https://www.google.com/s2/favicons?domain=${encodeURIComponent(hostname)}&sz=64`,
+      ...(hostname === "github.com" || hostname.endsWith(".github.com")
+        ? ["https://github.githubassets.com/favicons/favicon-dark.svg"]
+        : []),
       `${origin}/favicon.ico`,
+      `https://www.google.com/s2/favicons?domain=${encodeURIComponent(hostname)}&sz=64`,
     ];
     const parts = hostname.split(".");
     if (parts.length > 2) {
@@ -67,7 +70,7 @@ function getFaviconCandidates(url: string): string[] {
   }
 }
 
-function Favicon({ title, url }: { title: string; url: string }) {
+export function Favicon({ title, url }: { title: string; url: string }) {
   const candidates = getFaviconCandidates(url);
   const [idx, setIdx] = useState(0);
   const src = candidates[idx];
@@ -94,7 +97,7 @@ function Favicon({ title, url }: { title: string; url: string }) {
   }
 
   return (
-    <span className="font-mono text-sm font-bold text-[#e0e0e0] uppercase">
+    <span className="text-sm font-bold text-[#e0e0e0] uppercase">
       {(title || "?").charAt(0)}
     </span>
   );
@@ -171,38 +174,22 @@ function DockEditor({
         className="flex max-h-[80vh] w-full max-w-lg flex-col gap-3 rounded-2xl border border-[#333] bg-[#141414]/95 p-4 text-left backdrop-blur animate-pop"
       >
         <div className="flex items-center justify-between gap-2">
-          <h2 className="font-mono text-sm font-bold uppercase tracking-widest text-[#e0e0e0]">
+          <h2 className="text-base font-bold uppercase tracking-widest text-[#e0e0e0]">
             Pinned Websites
           </h2>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={addRow}
-              className="btn btn-xs btn-outline border-[#333] text-[#e0e0e0]"
-            >
-              + Tambah
-            </button>
-            <button
-              type="button"
-              onClick={() => setDraft(DEFAULT_PINS.map((p) => ({ ...p })))}
-              className="btn btn-xs btn-ghost text-[#888]"
-            >
-              Reset
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Tutup"
-              className="btn btn-xs btn-ghost text-[#888]"
-            >
-              ✕
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup"
+            className="btn btn-xs btn-ghost text-[#888]"
+          >
+            ✕
+          </button>
         </div>
 
         <div className="flex flex-1 flex-col gap-2 overflow-y-auto pr-1 no-scrollbar">
           {draft.length === 0 && (
-            <p className="py-6 text-center font-mono text-xs text-[#666]">
+            <p className="py-6 text-center text-sm text-[#666]">
               Kosong. Klik + Tambah atau Reset.
             </p>
           )}
@@ -224,9 +211,8 @@ function DockEditor({
                   setDragIdx(null);
                   setHandleIdx(null);
                 }}
-                className={`flex items-center gap-2 rounded-xl border bg-[#1a1a1a]/80 p-2 transition-colors ${
-                  dragIdx === i ? "border-white/40 opacity-60" : "border-[#2a2a2a]"
-                }`}
+                className={`flex items-center gap-2 rounded-xl border bg-[#1a1a1a]/80 p-2 transition-colors ${dragIdx === i ? "border-white/40 opacity-60" : "border-[#2a2a2a]"
+                  }`}
               >
                 <span
                   onMouseDown={() => setHandleIdx(i)}
@@ -251,14 +237,14 @@ function DockEditor({
                   value={row.title}
                   onChange={(e) => updateRow(i, { title: e.target.value })}
                   placeholder="Nama"
-                  className="w-32 shrink-0 rounded-lg border border-[#2a2a2a] bg-[#111] px-2.5 py-1.5 font-mono text-xs text-[#e0e0e0] outline-none focus:border-[#555]"
+                  className="w-32 shrink-0 rounded-lg border border-[#2a2a2a] bg-[#111] px-2.5 py-1.5 text-sm text-[#e0e0e0] outline-none focus:border-[#555]"
                 />
                 <input
                   type="text"
                   value={row.url}
                   onChange={(e) => updateRow(i, { url: e.target.value })}
                   placeholder="https://..."
-                  className="min-w-0 flex-1 rounded-lg border border-[#2a2a2a] bg-[#111] px-2.5 py-1.5 font-mono text-xs text-[#e0e0e0] outline-none focus:border-[#555]"
+                  className="min-w-0 flex-1 rounded-lg border border-[#2a2a2a] bg-[#111] px-2.5 py-1.5 font-mono text-sm text-[#e0e0e0] outline-none focus:border-[#555]"
                 />
                 <button
                   type="button"
@@ -274,17 +260,33 @@ function DockEditor({
           })}
         </div>
 
-        <div className="flex justify-end gap-2 pt-1">
+        <div className="flex items-center gap-2 border-t border-[#262626] pt-3">
+          <div className="mr-auto flex items-center gap-2">
+            <button
+              type="button"
+              onClick={addRow}
+              className="btn btn-sm btn-outline rounded-lg border-[#333] text-[#e0e0e0]"
+            >
+              + Tambah
+            </button>
+            <button
+              type="button"
+              onClick={() => setDraft(DEFAULT_PINS.map((p) => ({ ...p })))}
+              className="btn btn-sm btn-ghost rounded-lg text-[#888] hover:bg-red-500/15 hover:text-red-400"
+            >
+              Reset
+            </button>
+          </div>
           <button
             type="button"
             onClick={onClose}
-            className="btn btn-sm btn-ghost text-[#888]"
+            className="btn btn-sm btn-ghost rounded-lg text-[#888] hover:text-[#e0e0e0]"
           >
             Batal
           </button>
           <button
             type="submit"
-            className="btn btn-sm border border-[#444] bg-white/10 text-[#e0e0e0] hover:bg-white/20"
+            className="btn btn-sm rounded-lg border border-[#444] bg-white/10 text-[#e0e0e0] hover:bg-white/20"
           >
             Simpan
           </button>
@@ -318,7 +320,7 @@ function Dock() {
         <div
           role="tooltip"
           style={{ left: tip.x, top: tip.y }}
-          className="pointer-events-none fixed z-[160] -translate-x-1/2 -translate-y-full rounded-lg border border-[#333] bg-[#141414]/90 px-2.5 py-1 font-mono text-xs whitespace-nowrap text-[#e0e0e0] backdrop-blur"
+          className="pointer-events-none fixed z-[160] -translate-x-1/2 -translate-y-full rounded-lg border border-[#333] bg-[#141414]/90 px-3 py-1 text-sm whitespace-nowrap text-[#e0e0e0] backdrop-blur"
         >
           {tip.label}
         </div>

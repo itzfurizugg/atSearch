@@ -2,6 +2,8 @@
 @plugin "daisyui";
 
 @theme {
+  --font-sans: "Funnel Display", sans-serif;
+  --font-mono: "Courier New", Courier, monospace;
   --text-14xl: 10rem;
   --text-14xl--line-height: 1;
   --animate-blink: blink 1s step-end infinite;
@@ -39,12 +41,12 @@
   @keyframes fade-out {
     from {
       opacity: 1;
-      transform: scale(1.1) translateY(0);
+      transform: scale(1) translateY(0);
       filter: blur(0);
     }
     to {
       opacity: 0;
-      transform: scale(5) translateY(0);
+      transform: scale(0.98) translateY(0);
       filter: blur(90px);
     }
   }
@@ -74,7 +76,7 @@
   @keyframes launchpad {
     from {
       opacity: 0;
-      transform: scale(1.6) translateY(0);
+      transform: scale(0.8) translateY(0);
       filter: blur(90px);
     }
     to {
@@ -86,7 +88,7 @@
 }
 
 body {
-  font-family: "Courier New", Courier, monospace;
+  font-family: "Funnel Display", sans-serif;
   background: #0a0a0a;
   color: #e0e0e0;
 }

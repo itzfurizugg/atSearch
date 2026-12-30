@@ -146,3 +146,32 @@ export function findBookmark(query: string): Bookmark | undefined {
         bookmark.keywords.some((keyword) => keyword.toLowerCase() === q),
     );
 }
+
+export function searchBookmarks(query: string, limit = 5): Bookmark[] {
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+    const seen = new Set<string>();
+    const scored: { bookmark: Bookmark; score: number }[] = [];
+
+    for (const b of bookmarks) {
+        if (seen.has(b.url)) continue;
+        const kws = b.keywords.map((k) => k.toLowerCase());
+        const title = b.title.toLowerCase();
+        const url = b.url.toLowerCase();
+
+        let score = 0;
+        if (kws.some((k) => k === q)) score = 3;
+        else if (kws.some((k) => k.startsWith(q)) || title.startsWith(q)) score = 2;
+        else if (kws.some((k) => k.includes(q)) || title.includes(q) || url.includes(q)) score = 1;
+
+        if (score > 0) {
+            seen.add(b.url);
+            scored.push({ bookmark: b, score });
+        }
+    }
+
+    return scored
+        .sort((a, b) => b.score - a.score)
+        .slice(0, limit)
+        .map((s) => s.bookmark);
+}

@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import Clock from "./components/clock";
 import Dock from "./components/dock";
-import { findBookmark } from "./data/bookmark";
+import SearchModal from "./components/search";
 
 type Background = {
   id: string;
@@ -120,27 +120,53 @@ function BackgroundLayer({
   );
 }
 
+function pickRandomBg(pool: Background[], excludeId?: string): Background {
+  const choices = pool.length > 1 && excludeId ? pool.filter((b) => b.id !== excludeId) : pool;
+  return choices[Math.floor(Math.random() * choices.length)] ?? pool[0];
+}
+
 function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [closing, setClosing] = useState(false);
   const [query, setQuery] = useState("");
-  const inputRef = useRef<HTMLInputElement>(null);
 
   const [blur, setBlur] = useState<number>(() => {
     const saved = Number(localStorage.getItem("ac-blur"));
     return Number.isFinite(saved) ? Math.min(Math.max(saved, 0), 60) : 30;
   });
-  const [bgId, setBgId] = useState<string>(
-    () => localStorage.getItem("ac-bg") ?? "abyss",
-  );
+  const [randomOnOpen, setRandomOnOpen] = useState<boolean>(() => {
+    const saved = localStorage.getItem("ac-bg-random");
+    return saved === null ? true : saved === "true";
+  });
+  const [bgId, setBgId] = useState<string>(() => {
+    const savedId = localStorage.getItem("ac-bg") ?? "abyss";
+    const savedRandom = localStorage.getItem("ac-bg-random");
+    const isRandom = savedRandom === null ? true : savedRandom === "true";
+    if (!isRandom) return savedId;
+    return pickRandomBg(BACKGROUNDS, savedId).id;
+  });
   const [committedId, setCommittedId] = useState<string>(bgId);
   const [customBgs, setCustomBgs] = useState<Background[]>([]);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    loadCustoms().then(setCustomBgs);
+    const isRandom = (localStorage.getItem("ac-bg-random") ?? "true") === "true";
+    const prevId = localStorage.getItem("ac-bg") ?? undefined;
+    loadCustoms().then((customs) => {
+      setCustomBgs(customs);
+      if (isRandom && customs.length > 0) {
+        const pool = customs.length > 1 ? customs : [...customs, ...BACKGROUNDS];
+        const next = pickRandomBg(pool, prevId);
+        setBgId(next.id);
+        localStorage.setItem("ac-bg", next.id);
+      }
+    });
   }, []);
+
+  useEffect(() => {
+    localStorage.setItem("ac-bg-random", String(randomOnOpen));
+  }, [randomOnOpen]);
 
   useEffect(() => {
     localStorage.setItem("ac-bg", bgId);
@@ -150,20 +176,26 @@ function App() {
     localStorage.setItem("ac-blur", String(blur));
   }, [blur]);
 
-  useEffect(() => {
-    const closeSearch = () => {
-      if (!searchOpen || closing) return;
-      setClosing(true);
-      setTimeout(() => {
-        setSearchOpen(false);
-        setClosing(false);
-        setQuery("");
-      }, 300);
-    };
+  const closeSearch = () => {
+    if (!searchOpen || closing) return;
+    setClosing(true);
+    setTimeout(() => {
+      setSearchOpen(false);
+      setClosing(false);
+      setQuery("");
+    }, 300);
+  };
 
+  useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        closeSearch();
+        if (!searchOpen || closing) return;
+        setClosing(true);
+        setTimeout(() => {
+          setSearchOpen(false);
+          setClosing(false);
+          setQuery("");
+        }, 300);
         return;
       }
 
@@ -190,47 +222,6 @@ function App() {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [searchOpen, closing]);
-
-  useEffect(() => {
-    if (searchOpen && inputRef.current) {
-      inputRef.current.focus();
-    }
-  }, [searchOpen]);
-
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    const q = query.trim();
-    if (q) {
-      const bookmark = findBookmark(q);
-      if (bookmark) {
-        window.location.href = bookmark.url;
-        return;
-      }
-      const isUrl = /^https?:\/\//.test(q) || (/^[\w-]+(\.[\w-]+)+/.test(q) && !q.includes(" "));
-      window.location.href = isUrl ? (q.startsWith("http") ? q : `https://${q}`) : `https://www.google.com/search?q=${encodeURIComponent(q)}`;
-    } else if (!closing) {
-      setClosing(true);
-      setTimeout(() => {
-        setSearchOpen(false);
-        setClosing(false);
-        setQuery("");
-      }, 300);
-    }
-  };
-
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = e.target.value;
-    if (value === "" && searchOpen && !closing) {
-      setClosing(true);
-      setTimeout(() => {
-        setSearchOpen(false);
-        setClosing(false);
-        setQuery("");
-      }, 300);
-      return;
-    }
-    setQuery(value);
-  };
 
   const allBgs = [...customBgs, ...BACKGROUNDS];
   const bg = allBgs.find((b) => b.id === bgId) ?? allBgs[0];
@@ -265,9 +256,6 @@ function App() {
     if (bgId.startsWith("custom:")) selectBg("abyss");
   };
 
-  const q = query.trim();
-  const preview = q ? findBookmark(q) : null;
-
   const swatchStyle = (b: Background): CSSProps =>
     b.type === "image"
       ? { backgroundImage: `url(${b.src})` }
@@ -290,44 +278,12 @@ function App() {
       <div className="relative z-10 flex min-h-screen flex-col items-center justify-center text-center">
         <Clock />
         {searchOpen && (
-          <form className={`fixed inset-0 flex items-center justify-center bg-black/70 z-[100] ${closing ? "animate-fade-out" : "animate-fade-in"}`} onSubmit={handleSearch}>
-            <div className="flex items-center gap-4 bg-[#1a1a1a] border border-[#333] rounded-2xl px-8 py-6 w-[700px] max-w-[90vw] animate-launchpad transition-colors duration-200 focus-within:border-[#555]">
-              <svg
-                className="text-[#888] shrink-0"
-                viewBox="0 0 24 24"
-                width="24"
-                height="24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <circle cx="11" cy="11" r="8" />
-                <line x1="21" y1="21" x2="16.65" y2="16.65" />
-              </svg>
-              <div className="flex-1">
-                <input
-                  ref={inputRef}
-                  type="text"
-                  className="bg-transparent border-none outline-none text-[#e0e0e0] font-mono text-2xl w-full tracking-wide placeholder:text-[#555]"
-                  value={query}
-                  onChange={handleChange}
-                  placeholder="Search Google..."
-                />
-              </div>
-              {preview && (
-                <a
-                  className="inline-flex items-center gap-2 shrink-0 bg-[#141414] border border-[#2a2a2a] rounded-full px-3.5 py-1.5 text-sm no-underline whitespace-nowrap max-w-[40%] transition-colors duration-200 hover:border-[#3a3a3a] hover:bg-[#1a1a1a]"
-                  href={preview.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  title={preview.url}
-                >
-                  <span className="text-[#e0e0e0] font-bold truncate">{preview.title}</span>
-                  <span className="text-emerald-400 font-bold">→</span>
-                </a>
-              )}
-            </div>
-          </form>
+          <SearchModal
+            query={query}
+            closing={closing}
+            onQueryChange={setQuery}
+            onClose={closeSearch}
+          />
         )}
       </div>
 
@@ -394,6 +350,15 @@ function App() {
                 value={blur}
                 onChange={(e) => setBlur(Number(e.target.value))}
                 className="range range-xs"
+              />
+            </label>
+            <label className="flex cursor-pointer items-center justify-between gap-2 text-[11px] uppercase tracking-widest text-[#888]">
+              <span>Random saat dibuka</span>
+              <input
+                type="checkbox"
+                checked={randomOnOpen}
+                onChange={(e) => setRandomOnOpen(e.target.checked)}
+                className="toggle toggle-xs"
               />
             </label>
           </div>
